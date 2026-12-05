@@ -39,3 +39,7 @@ async def shutdown():
 @app.get("/health")
 async def health():
     return {"status": "ok", "app": "affiliate-bot", "dry_run": settings.dry_run, "scheduler_running": scheduler.running}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=settings.port)
