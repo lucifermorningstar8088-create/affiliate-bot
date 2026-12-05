@@ -19,3 +19,9 @@ create index if not exists product_posts_created_idx
 
 alter table public.product_posts enable row level security;
 -- Service-role key is server-only. Never expose it in client apps.
+
+-- Public video URLs are needed by Meta's Reel publishing API.
+-- Keep uploads limited to the server-side service role.
+insert into storage.buckets (id, name, public)
+values ('affiliate-videos', 'affiliate-videos', true)
+on conflict (id) do update set public = true;
