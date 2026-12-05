@@ -1,0 +1,26 @@
+services:
+  - type: worker
+    name: affiliate-bot-worker
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DRY_RUN
+        value: "true"
+      - key: TIMEZONE
+        value: Asia/Kolkata
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PRODUCT_FEED_URL
+        sync: false
+      - key: PRODUCT_FEED_BEARER_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
