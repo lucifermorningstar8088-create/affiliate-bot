@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     meta_access_token: str = ""
     meta_ig_user_id: str = ""
     meta_graph_api_version: str = "vXX.X"
+    video_storage_bucket: str = "affiliate-videos"
     min_product_score: float = 55
     min_rating: float = 3.8
     min_reviews: int = 20
