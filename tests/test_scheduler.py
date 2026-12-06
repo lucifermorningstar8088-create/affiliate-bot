@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+import json
+from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.pipeline import catchup_window_open
 from app.repository import InMemoryRepository
 from app.validation import run_doctor
-from app.worker import Scheduler, _slot_due, next_run_summary
+from app.worker import Scheduler, _slot_due, next_run_summary, start_health_server
 
 RUN_DATE = date(2026, 12, 6)
 TZ = ZoneInfo("Asia/Kolkata")
@@ -83,3 +85,15 @@ def test_next_run_summary_is_ordered():
     assert times == sorted(times)
     names = [name for name, _ in plan]
     assert "afternoon" in names and "evening" in names and "report" in names
+
+
+def test_health_server_responds_ok():
+    server = start_health_server(0, host="127.0.0.1")
+    try:
+        port = server.server_address[1]
+        with urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as resp:
+            assert resp.status == 200
+            assert json.loads(resp.read().decode("utf-8")) == {"status": "ok"}
+    finally:
+        server.shutdown()
+        server.server_close()

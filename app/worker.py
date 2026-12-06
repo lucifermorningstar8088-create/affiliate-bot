@@ -7,10 +7,13 @@ locks, so running two instances is safe: only one claims a slot.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import signal
 import threading
 from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
 from app.config import Settings
@@ -111,6 +114,7 @@ class Scheduler:
 
     def run_forever(self) -> None:
         self._install_signal_handlers()
+        health_server = start_health_server_from_env()
         log.info(
             "Scheduler started (tz=%s, dry_run=%s, slots=%s, report=%s)",
             self.settings.timezone,
@@ -121,19 +125,24 @@ class Scheduler:
         if self.settings.dry_run:
             log.warning("DRY_RUN is on. Nothing will be posted to YouTube or Instagram.")
         failures = 0
-        while not self._stop.is_set():
-            try:
-                self.tick()
-                failures = 0
-            except Exception as exc:  # noqa: BLE001 - the loop must survive tick errors
-                failures += 1
-                log.exception("Scheduler tick failed (%s in a row)", failures)
-                if failures == 3 and self.settings.alert_on_final_failure:
-                    self.telegram.send_alert(
-                        "Scheduler tick failing",
-                        f"<code>{escape(str(exc)[:800])}</code>",
-                    )
-            self._stop.wait(self.settings.worker_poll_seconds)
+        try:
+            while not self._stop.is_set():
+                try:
+                    self.tick()
+                    failures = 0
+                except Exception as exc:  # noqa: BLE001 - the loop must survive tick errors
+                    failures += 1
+                    log.exception("Scheduler tick failed (%s in a row)", failures)
+                    if failures == 3 and self.settings.alert_on_final_failure:
+                        self.telegram.send_alert(
+                            "Scheduler tick failing",
+                            f"<code>{escape(str(exc)[:800])}</code>",
+                        )
+                self._stop.wait(self.settings.worker_poll_seconds)
+        finally:
+            if health_server is not None:
+                health_server.shutdown()
+                health_server.server_close()
         log.info("Scheduler stopped")
 
     def _install_signal_handlers(self) -> None:
@@ -149,6 +158,46 @@ class Scheduler:
                 signal.signal(sig, _handle)
             except (ValueError, OSError):
                 log.debug("Could not install handler for %s", name)
+
+
+def start_health_server(port: int, host: str = "0.0.0.0") -> ThreadingHTTPServer:
+    """Start a lightweight HTTP health server for free web-service hosts like Render."""
+
+    class _HealthHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler interface
+            if self.path in ("/", "/health"):
+                body = json.dumps({"status": "ok"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_response(404)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:
+            log.debug("health: " + format, *args)
+
+    server = ThreadingHTTPServer((host, port), _HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, name="health-http", daemon=True)
+    thread.start()
+    log.info("Health server listening on %s:%s", host, server.server_address[1])
+    return server
+
+
+def start_health_server_from_env() -> ThreadingHTTPServer | None:
+    raw_port = os.environ.get("PORT", "").strip()
+    if not raw_port:
+        return None
+    try:
+        port = int(raw_port)
+    except ValueError:
+        log.warning("Ignoring non-integer PORT=%r", raw_port)
+        return None
+    if port <= 0:
+        return None
+    return start_health_server(port)
 
 
 def run_scheduler(settings: Settings) -> None:
