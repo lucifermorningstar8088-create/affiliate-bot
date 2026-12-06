@@ -130,6 +130,10 @@ class Settings(BaseSettings):
     music_volume_db: float = Field(default=-22, ge=-40, le=0)
     ffmpeg_timeout_seconds: int = Field(default=300, ge=30, le=1200)
 
+    # Publishing platforms
+    enable_youtube: bool = True
+    enable_instagram: bool = True
+
     # YouTube
     youtube_client_id: str = ""
     youtube_client_secret: str = ""

@@ -202,3 +202,15 @@ def test_no_publishers_in_live_mode_raises(world):
     settings, repo, job, promotion, product, plan, asset = world
     with pytest.raises(RuntimeError):
         run(settings, repo, job, promotion, product, plan, asset, None, None)
+
+
+def test_youtube_only_mode_skips_instagram(world):
+    settings, repo, job, promotion, product, plan, asset = world
+    settings.enable_instagram = False
+    youtube = FakePublisher(
+        "youtube", outcome=PublishOutcome("youtube", "published", post_id="yt1")
+    )
+    summary = run(settings, repo, job, promotion, product, plan, asset, youtube, None)
+    assert summary.status == "published"
+    assert list(summary.results) == ["youtube"]
+    assert repo.get_publication(job.id, "instagram") is None

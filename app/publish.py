@@ -76,11 +76,15 @@ def publish_all(
     title: str = "",
 ) -> PublishSummary:
     marker = job.id[:13]
-    targets: list[str] = ["youtube", "instagram"]
+    targets: list[str] = []
+    if settings.enable_youtube:
+        targets.append("youtube")
+    if settings.enable_instagram:
+        targets.append("instagram")
     adapters: dict[str, Publisher] = {}
-    if youtube is not None:
+    if youtube is not None and settings.enable_youtube:
         adapters["youtube"] = youtube
-    if instagram is not None:
+    if instagram is not None and settings.enable_instagram:
         adapters["instagram"] = instagram
 
     if settings.dry_run:
@@ -187,8 +191,13 @@ def publish_all(
     return PublishSummary(status=status, results=results)
 
 
-def default_publishers(settings: Settings) -> tuple[YouTubePublisher, InstagramPublisher]:
-    return YouTubePublisher(settings), InstagramPublisher(settings)
+def default_publishers(
+    settings: Settings,
+) -> tuple[YouTubePublisher | None, InstagramPublisher | None]:
+    return (
+        YouTubePublisher(settings) if settings.enable_youtube else None,
+        InstagramPublisher(settings) if settings.enable_instagram else None,
+    )
 
 
 def collect_metrics(

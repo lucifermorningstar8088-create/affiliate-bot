@@ -190,24 +190,26 @@ def check_credentials(settings: Settings) -> Report:
                 "memory mode loses state on restart and is not allowed live.",
             )
         )
-    require(
-        "YOUTUBE OAuth",
-        settings.youtube_refresh_token
-        if settings.youtube_client_id and settings.youtube_client_secret
-        else "",
-        "Set YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN.",
-    )
-    require(
-        "META_ACCESS_TOKEN",
-        settings.meta_access_token,
-        "Instagram Reels publishing needs a long-lived Meta token.",
-    )
-    require("META_IG_USER_ID", settings.meta_ig_user_id, "Set the Instagram business user id.")
-    require(
-        "META_GRAPH_API_VERSION",
-        settings.meta_graph_api_version,
-        "Set a supported version such as v23.0.",
-    )
+    if settings.enable_youtube:
+        require(
+            "YOUTUBE OAuth",
+            settings.youtube_refresh_token
+            if settings.youtube_client_id and settings.youtube_client_secret
+            else "",
+            "Set YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN.",
+        )
+    if settings.enable_instagram:
+        require(
+            "META_ACCESS_TOKEN",
+            settings.meta_access_token,
+            "Instagram Reels publishing needs a long-lived Meta token.",
+        )
+        require("META_IG_USER_ID", settings.meta_ig_user_id, "Set the Instagram business user id.")
+        require(
+            "META_GRAPH_API_VERSION",
+            settings.meta_graph_api_version,
+            "Set a supported version such as v23.0.",
+        )
     if settings.tts_provider == "disabled" and not settings.allow_silent_video:
         report.add(
             Check(
