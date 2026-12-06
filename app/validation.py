@@ -219,8 +219,8 @@ def check_credentials(settings: Settings) -> Report:
     else:
         require(
             "ELEVENLABS_API_KEY",
-            settings.elevenlabs_api_key,
-            "Set the ElevenLabs key.",
+            settings.elevenlabs_api_keys[0] if settings.elevenlabs_api_keys else "",
+            "Set ELEVENLABS_API_KEY or ELEVENLAB_API_1..7.",
         )
         require(
             "ELEVENLABS_VOICE_ID",
@@ -368,7 +368,7 @@ def run_doctor(settings: Settings, repo: Repository | None = None) -> Report:
                 level="warning",
             )
         )
-    if not settings.elevenlabs_fallback_voice_ids:
+    if not settings.elevenlabs_fallback_voice_ids and len(settings.elevenlabs_api_keys) <= 1:
         report.add(
             Check(
                 "tts_fallback",

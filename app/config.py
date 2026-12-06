@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     # Voiceover
     tts_provider: Literal["disabled", "elevenlabs"] = "disabled"
     elevenlabs_api_key: str = ""
+    elevenlabs_fallback_api_keys: str = ""
+    elevenlab_api_1: str = ""
+    elevenlab_api_2: str = ""
+    elevenlab_api_3: str = ""
+    elevenlab_api_4: str = ""
+    elevenlab_api_5: str = ""
+    elevenlab_api_6: str = ""
+    elevenlab_api_7: str = ""
     elevenlabs_voice_id: str = ""
     elevenlabs_fallback_voice_ids: str = ""
     elevenlabs_model_id: str = "eleven_multilingual_v2"
@@ -244,12 +252,38 @@ class Settings(BaseSettings):
             return ()
         return tuple(part.strip() for part in raw.split(",") if part.strip())
 
+    @property
+    def elevenlabs_api_keys(self) -> tuple[str, ...]:
+        """Ordered, deduplicated ElevenLabs API keys (primary + fallback/numbered)."""
+        candidates: list[str] = [self.elevenlabs_api_key]
+        if self.elevenlabs_fallback_api_keys.strip():
+            candidates.extend(self.elevenlabs_fallback_api_keys.split(","))
+        candidates.extend(
+            [
+                self.elevenlab_api_1,
+                self.elevenlab_api_2,
+                self.elevenlab_api_3,
+                self.elevenlab_api_4,
+                self.elevenlab_api_5,
+                self.elevenlab_api_6,
+                self.elevenlab_api_7,
+            ]
+        )
+        seen: set[str] = set()
+        ordered: list[str] = []
+        for raw in candidates:
+            key = raw.strip()
+            if key and key not in seen:
+                seen.add(key)
+                ordered.append(key)
+        return tuple(ordered)
+
     def secret_values(self) -> list[str]:
         """Values that must never appear in logs."""
         candidates = [
             self.supabase_service_role_key,
             self.product_feed_bearer_token,
-            self.elevenlabs_api_key,
+            *self.elevenlabs_api_keys,
             self.openai_api_key,
             self.youtube_client_secret,
             self.youtube_refresh_token,
