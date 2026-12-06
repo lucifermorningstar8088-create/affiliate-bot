@@ -18,6 +18,7 @@ import httpx
 
 from app.config import Settings
 from app.models import Product, ScriptPlan
+from app.urls import is_meesho_url
 from app.research import SLOT_WEIGHTS, infer_use_cases, slot_fit
 from app.retry import is_retryable_http, retry_call
 from app.urls import is_meesho_url
@@ -218,14 +219,14 @@ BODY_TEMPLATES = {
 
 CTA_TEMPLATES = {
     "english": [
-        "Product link is in the caption.",
-        "Check the caption for the link and price.",
-        "The link is in the caption if you want a closer look.",
+        "Trusted Meesho link is in the caption.",
+        "Check the caption for the trusted Meesho link.",
+        "Trusted Meesho deal link is in the caption.",
     ],
     "hinglish": [
-        "Link caption mein hai.",
-        "Price aur link caption mein check karo.",
-        "Agar dekhna ho to link caption mein hai.",
+        "Trusted Meesho link caption mein hai.",
+        "Trusted Meesho price aur link caption mein hai.",
+        "Trusted Meesho se lena ho to link caption mein hai.",
     ],
 }
 
@@ -554,12 +555,13 @@ def make_caption(product: Product, plan: ScriptPlan, settings: Settings, marker:
     title = clean_product_title(product.title, limit=180)
     benefit = _capitalize(plan.benefit).rstrip(".")
     tags = " ".join(hashtags_for(product, settings))
+    shop_label = "Trusted Meesho link" if is_meesho_url(product.affiliate_url) else "Shop here"
     lines = [
         title,
         "",
         f"{benefit}.",
         "",
-        f"Shop here: {product.affiliate_url}",
+        f"{shop_label}: {product.affiliate_url}",
         "",
         settings.affiliate_disclosure,
         "",
