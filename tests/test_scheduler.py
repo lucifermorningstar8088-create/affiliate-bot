@@ -88,12 +88,19 @@ def test_next_run_summary_is_ordered():
 
 
 def test_health_server_responds_ok():
-    server = start_health_server(0, host="127.0.0.1")
+    class _FakeTelegram:
+        def send_message(self, text: str) -> dict:
+            return {"status": "sent", "chunks": 1, "preview": text[:20]}
+
+    server = start_health_server(0, host="127.0.0.1", telegram=_FakeTelegram())
     try:
         port = server.server_address[1]
         with urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as resp:
             assert resp.status == 200
             assert json.loads(resp.read().decode("utf-8")) == {"status": "ok"}
+        with urlopen(f"http://127.0.0.1:{port}/ping-telegram", timeout=2) as resp:
+            assert resp.status == 200
+            assert json.loads(resp.read().decode("utf-8"))["status"] == "sent"
     finally:
         server.shutdown()
         server.server_close()

@@ -114,7 +114,7 @@ class Scheduler:
 
     def run_forever(self) -> None:
         self._install_signal_handlers()
-        health_server = start_health_server_from_env()
+        health_server = start_health_server_from_env(self.telegram)
         log.info(
             "Scheduler started (tz=%s, dry_run=%s, slots=%s, report=%s)",
             self.settings.timezone,
@@ -160,7 +160,11 @@ class Scheduler:
                 log.debug("Could not install handler for %s", name)
 
 
-def start_health_server(port: int, host: str = "0.0.0.0") -> ThreadingHTTPServer:
+def start_health_server(
+    port: int,
+    host: str = "0.0.0.0",
+    telegram: TelegramClient | None = None,
+) -> ThreadingHTTPServer:
     """Start a lightweight HTTP health server for free web-service hosts like Render."""
 
     class _HealthHandler(BaseHTTPRequestHandler):
@@ -168,6 +172,22 @@ def start_health_server(port: int, host: str = "0.0.0.0") -> ThreadingHTTPServer
             if self.path in ("/", "/health"):
                 body = json.dumps({"status": "ok"}).encode("utf-8")
                 self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/ping-telegram":
+                if telegram is None:
+                    result = {"status": "skipped", "reason": "telegram client not attached"}
+                    code = 503
+                else:
+                    result = telegram.send_message(
+                        "<b>Affiliate Bot</b>\n\nLive on Render! Telegram ping OK."
+                    )
+                    code = 200 if result.get("status") == "sent" else 502
+                body = json.dumps(result).encode("utf-8")
+                self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -186,7 +206,9 @@ def start_health_server(port: int, host: str = "0.0.0.0") -> ThreadingHTTPServer
     return server
 
 
-def start_health_server_from_env() -> ThreadingHTTPServer | None:
+def start_health_server_from_env(
+    telegram: TelegramClient | None = None,
+) -> ThreadingHTTPServer | None:
     raw_port = os.environ.get("PORT", "").strip()
     if not raw_port:
         return None
@@ -197,7 +219,7 @@ def start_health_server_from_env() -> ThreadingHTTPServer | None:
         return None
     if port <= 0:
         return None
-    return start_health_server(port)
+    return start_health_server(port, telegram=telegram)
 
 
 def run_scheduler(settings: Settings) -> None:
