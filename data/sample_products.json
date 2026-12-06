@@ -1,0 +1,105 @@
+{
+  "_comment": "Sample data for local dry runs only. Every row is marked is_sample=true and is refused for live publishing. Replace with an authorized Meesho affiliate feed.",
+  "products": [
+    {
+      "external_id": "sample-001",
+      "title": "Stainless Steel Insulated Water Bottle 1 Litre",
+      "url": "https://www.meesho.com/sample-bottle-1l",
+      "affiliate_url": "https://www.meesho.com/sample-bottle-1l?utm_source=affiliate&aff_id=YOUR_ID",
+      "image_urls": [
+        "https://picsum.photos/seed/affbot-bottle-1/1080/1920",
+        "https://picsum.photos/seed/affbot-bottle-2/1080/1920",
+        "https://picsum.photos/seed/affbot-bottle-3/1080/1920"
+      ],
+      "price": 349,
+      "currency": "INR",
+      "rating": 4.2,
+      "review_count": 1250,
+      "category": "home-kitchen",
+      "tags": ["bottle", "kitchen", "hydration", "travel"],
+      "description": "Insulated steel bottle with a leak proof lid, keeps drinking water close on desk and commute.",
+      "available": true,
+      "source": "sample_feed",
+      "is_sample": true
+    },
+    {
+      "external_id": "sample-002",
+      "title": "Foldable Study Table with Phone Holder",
+      "url": "https://www.meesho.com/sample-study-table",
+      "affiliate_url": "https://www.meesho.com/sample-study-table?utm_source=affiliate&aff_id=YOUR_ID",
+      "image_urls": [
+        "https://picsum.photos/seed/affbot-table-1/1080/1920",
+        "https://picsum.photos/seed/affbot-table-2/1080/1920"
+      ],
+      "price": 899,
+      "currency": "INR",
+      "rating": 4.0,
+      "review_count": 640,
+      "category": "home-work",
+      "tags": ["study", "desk", "laptop", "work-from-home"],
+      "description": "Compact folding table for a laptop, notebook and phone during study or work from home.",
+      "available": true,
+      "source": "sample_feed",
+      "is_sample": true
+    },
+    {
+      "external_id": "sample-003",
+      "title": "Warm LED Bedside Lamp with Touch Dimmer",
+      "url": "https://www.meesho.com/sample-bedside-lamp",
+      "affiliate_url": "https://www.meesho.com/sample-bedside-lamp?utm_source=affiliate&aff_id=YOUR_ID",
+      "image_urls": [
+        "https://picsum.photos/seed/affbot-lamp-1/1080/1920",
+        "https://picsum.photos/seed/affbot-lamp-2/1080/1920"
+      ],
+      "price": 599,
+      "currency": "INR",
+      "rating": 4.1,
+      "review_count": 310,
+      "category": "home-decor",
+      "tags": ["lamp", "light", "evening-routine", "bedside", "home-comfort"],
+      "description": "Touch dimmer bedside lamp with a warm light setting for reading and winding down at night.",
+      "available": true,
+      "source": "sample_feed",
+      "is_sample": true
+    },
+    {
+      "external_id": "sample-004",
+      "title": "Cable Organizer Pouch for Travel",
+      "url": "https://www.meesho.com/sample-cable-pouch",
+      "affiliate_url": "https://www.meesho.com/sample-cable-pouch?utm_source=affiliate&aff_id=YOUR_ID",
+      "image_urls": [
+        "https://picsum.photos/seed/affbot-pouch-1/1080/1920"
+      ],
+      "price": 249,
+      "currency": "INR",
+      "rating": 3.9,
+      "review_count": 88,
+      "category": "travel-accessories",
+      "tags": ["travel", "organizer", "cable", "bag"],
+      "description": "Zip pouch that keeps chargers and cables together inside a backpack.",
+      "available": true,
+      "source": "sample_feed",
+      "is_sample": true
+    },
+    {
+      "external_id": "sample-005",
+      "title": "Cotton Cushion Cover Set of 5",
+      "url": "https://www.meesho.com/sample-cushion-covers",
+      "affiliate_url": "https://www.meesho.com/sample-cushion-covers?utm_source=affiliate&aff_id=YOUR_ID",
+      "image_urls": [
+        "https://picsum.photos/seed/affbot-cushion-1/1080/1920",
+        "https://picsum.photos/seed/affbot-cushion-2/1080/1920"
+      ],
+      "price": 449,
+      "currency": "INR",
+      "rating": 4.3,
+      "review_count": 2100,
+      "category": "home-decor",
+      "tags": ["cushion", "home-comfort", "decor", "family"],
+      "description": "Set of five printed cushion covers for a sofa or bed refresh.",
+      "available": true,
+      "source": "sample_feed",
+      "is_sample": true
+    }
+  ]
+}

@@ -8,10 +8,22 @@ services:
     envVars:
       - key: APP_ENV
         value: production
+      # Flip to "false" only after doctor passes and credentials work.
       - key: DRY_RUN
         value: "true"
       - key: TIMEZONE
         value: Asia/Kolkata
+      - key: DATABASE_MODE
+        value: supabase
+      - key: MORNING_TIME
+        value: "08:00"
+      - key: AFTERNOON_TIME
+        value: "13:00"
+      - key: EVENING_TIME
+        value: "19:30"
+      - key: REPORT_TIME
+        value: "21:00"
+      # Secrets are entered in the Render dashboard, never in this file.
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
@@ -20,7 +32,27 @@ services:
         sync: false
       - key: PRODUCT_FEED_BEARER_TOKEN
         sync: false
+      - key: YOUTUBE_CLIENT_ID
+        sync: false
+      - key: YOUTUBE_CLIENT_SECRET
+        sync: false
+      - key: YOUTUBE_REFRESH_TOKEN
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: META_IG_USER_ID
+        sync: false
+      - key: META_GRAPH_API_VERSION
+        sync: false
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: ELEVENLABS_FALLBACK_VOICE_IDS
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: OPENAI_API_KEY
         sync: false

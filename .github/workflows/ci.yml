@@ -1,16 +1,39 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
 jobs:
-  compile:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - run: python -m compileall -q app
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Compile
+        run: python -m compileall -q app
+      - name: Tests
+        run: python -m pytest tests -q
+      - name: Doctor (dry run, sample feed)
+        env:
+          DRY_RUN: "true"
+          DATABASE_MODE: memory
+          PRODUCT_FEED_URL: sample://
+        run: python -m app.cli doctor
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t affiliate-bot:ci .
+      - name: Smoke render inside the image
+        run: docker run --rm -e DRY_RUN=true -e DATABASE_MODE=memory affiliate-bot:ci python -m app.cli smoke-render

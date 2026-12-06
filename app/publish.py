@@ -1,109 +1,252 @@
-import asyncio
-import httpx
-from app.config import settings
-from app.models import Product
-from app.content import make_caption
-from app.db import get_db
+"""Publishing orchestration and metrics collection.
 
-def _youtube_upload(video_path: str, product: Product, caption: str) -> dict:
-    if not all([settings.youtube_client_id, settings.youtube_client_secret, settings.youtube_refresh_token]):
-        raise RuntimeError("YouTube OAuth client ID/secret/refresh token are required.")
-    from google.oauth2.credentials import Credentials
-    from google.auth.transport.requests import Request
-    from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
-    credentials = Credentials(
-        token=None,
-        refresh_token=settings.youtube_refresh_token,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=settings.youtube_client_id,
-        client_secret=settings.youtube_client_secret,
-        scopes=["https://www.googleapis.com/auth/youtube.upload"],
-    )
-    credentials.refresh(Request())
-    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
-    title = product.title[:95]
-    description = f"{caption}\\n\\n{settings.affiliate_disclosure}"
-    request = youtube.videos().insert(
-        part="snippet,status",
-        body={
-            "snippet": {"title": title, "description": description, "categoryId": "22", "tags": ["productfinds", "shopping", "shorts"]},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
-        },
-        media_body=MediaFileUpload(video_path, mimetype="video/mp4", resumable=True),
-    )
-    response = request.execute()
-    return {"platform": "youtube", "status": "published", "video_id": response.get("id")}
+Each platform is tracked independently. A failure on Instagram never causes the
+video to be uploaded to YouTube again, and vice versa. Before every attempt the
+adapters reconcile by a job marker so a crash after a successful post does not
+produce a duplicate.
+"""
 
-async def _upload_public_video(video_path: str, key: str) -> str:
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise RuntimeError("Supabase credentials required for public video hosting for Instagram.")
-    bucket = settings.video_storage_bucket
-    client = get_db()
-    with open(video_path, "rb") as f:
-        data = f.read()
-    # Create the bucket once in Supabase Storage and make it public, or use a public bucket.
-    client.storage.from_(bucket).upload(key, data, {"content-type": "video/mp4", "upsert": "true"})
-    return client.storage.from_(bucket).get_public_url(key)
+from __future__ import annotations
 
-async def _instagram_publish(video_path: str, product: Product, caption: str) -> dict:
-    if not settings.meta_access_token or not settings.meta_ig_user_id:
-        raise RuntimeError("Meta Graph API access token and Instagram professional account ID are required.")
-    if "vXX.X" in settings.meta_graph_api_version:
-        raise RuntimeError("Set META_GRAPH_API_VERSION to a currently supported Graph API version.")
-    import uuid
-    video_url = await _upload_public_video(video_path, f"{product.external_id}-{uuid.uuid4().hex[:10]}.mp4")
-    base = f"https://graph.facebook.com/{settings.meta_graph_api_version}"
-    async with httpx.AsyncClient(timeout=60) as client:
-        create = await client.post(f"{base}/{settings.meta_ig_user_id}/media", data={
-            "media_type": "REELS",
-            "video_url": video_url,
-            "caption": caption,
-            "share_to_feed": "true",
-            "access_token": settings.meta_access_token,
-        })
-        create.raise_for_status()
-        creation_id = create.json().get("id")
-        if not creation_id:
-            raise RuntimeError(f"Meta media container creation failed: {create.text[:300]}")
-        # Meta processes the hosted video asynchronously.
-        for _ in range(18):
-            status = await client.get(f"{base}/{creation_id}", params={
-                "fields": "status_code",
-                "access_token": settings.meta_access_token,
-            })
-            status.raise_for_status()
-            code = status.json().get("status_code")
-            if code == "FINISHED":
-                break
-            if code == "ERROR":
-                raise RuntimeError("Meta returned ERROR while processing the Reel.")
-            await asyncio.sleep(10)
-        else:
-            raise TimeoutError("Instagram Reel processing timed out.")
-        publish = await client.post(f"{base}/{settings.meta_ig_user_id}/media_publish", data={
-            "creation_id": creation_id,
-            "access_token": settings.meta_access_token,
-        })
-        publish.raise_for_status()
-        return {"platform": "instagram", "status": "published", "media_id": publish.json().get("id")}
+import logging
+from dataclasses import dataclass, field
+from datetime import date
 
-async def publish_youtube(video_path: str, product: Product, caption: str) -> dict:
+from app.config import Settings
+from app.models import Job, Product, Promotion, Publication, ScriptPlan, VideoAsset
+from app.publishers import PublishError, PermanentPublishError, Publisher
+from app.publishers.instagram import InstagramPublisher
+from app.publishers.youtube import YouTubePublisher
+from app.repository import Repository
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class PublishSummary:
+    status: str
+    results: dict[str, Publication] = field(default_factory=dict)
+
+    @property
+    def any_published(self) -> bool:
+        return any(
+            result.status in {"published", "dry_run"} for result in self.results.values()
+        )
+
+    @property
+    def all_succeeded(self) -> bool:
+        return bool(self.results) and all(
+            result.status in {"published", "dry_run"} for result in self.results.values()
+        )
+
+    def to_detail(self) -> dict:
+        return {
+            "publish_status": self.status,
+            "publications": {
+                platform: {
+                    "status": result.status,
+                    "post_id": result.post_id,
+                    "error": result.error[:500],
+                }
+                for platform, result in self.results.items()
+            },
+        }
+
+
+def _redact(message: str, settings: Settings) -> str:
+    text = message
+    for secret in settings.secret_values():
+        text = text.replace(secret, "***")
+    return text[:2000]
+
+
+def publish_all(
+    *,
+    job: Job,
+    promotion: Promotion,
+    product: Product,
+    plan: ScriptPlan,
+    caption: str,
+    video_asset: VideoAsset,
+    local_video_path: str,
+    settings: Settings,
+    repo: Repository,
+    youtube: Publisher | None = None,
+    instagram: Publisher | None = None,
+    title: str = "",
+) -> PublishSummary:
+    marker = job.id[:13]
+    targets: list[str] = ["youtube", "instagram"]
+    adapters: dict[str, Publisher] = {}
+    if youtube is not None:
+        adapters["youtube"] = youtube
+    if instagram is not None:
+        adapters["instagram"] = instagram
+
     if settings.dry_run:
-        return {"platform": "youtube", "status": "dry_run", "caption": caption}
-    return await asyncio.to_thread(_youtube_upload, video_path, product, caption)
+        targets = list(adapters) or ["youtube", "instagram"]
+    elif not adapters:
+        raise RuntimeError("No publishers configured")
 
-async def publish_instagram(video_path: str, product: Product, caption: str) -> dict:
-    if settings.dry_run:
-        return {"platform": "instagram", "status": "dry_run", "caption": caption}
-    return await _instagram_publish(video_path, product, caption)
+    results: dict[str, Publication] = {}
+    for platform in targets:
+        adapter = adapters.get(platform)
+        if not settings.dry_run and adapter is None:
+            raise RuntimeError(f"No publisher configured for {platform}")
+        current = repo.get_publication(job.id, platform)
+        if current and current.status in {"published", "dry_run"}:
+            results[platform] = current
+            continue
 
-async def publish_all(video_path: str, product: Product) -> list[dict]:
-    caption = make_caption(product, settings.affiliate_disclosure)
-    results = []
-    for fn in (publish_youtube, publish_instagram):
+        if settings.dry_run:
+            repo.begin_publication(job.id, platform)
+            result = repo.finish_publication(
+                job.id, platform, "dry_run", raw={"dry_run": True}
+            )
+            results[platform] = result
+            repo.add_event(
+                job.id,
+                "info",
+                "publish_dry_run",
+                f"{platform} publishing skipped in dry-run mode",
+            )
+            continue
+
+        repo.begin_publication(job.id, platform)
         try:
-            results.append(await fn(video_path, product, caption))
-        except Exception as e:
-            results.append({"platform": fn.__name__, "status": "failed", "error": str(e)})
-    return results
+            existing = adapter.find_existing(marker)
+            if existing:
+                result = repo.finish_publication(
+                    job.id,
+                    platform,
+                    "published",
+                    post_id=existing.post_id,
+                    permalink=existing.permalink,
+                    raw=existing.raw,
+                )
+                results[platform] = result
+                repo.add_event(
+                    job.id,
+                    "warning",
+                    "publish_reconciled",
+                    f"{platform} post already existed; recorded without re-upload",
+                    {"post_id": existing.post_id},
+                )
+                continue
+
+            outcome = adapter.publish(
+                video_path=local_video_path,
+                video_url=video_asset.public_url,
+                title=title or product.title,
+                caption=caption,
+                marker=marker,
+            )
+            result = repo.finish_publication(
+                job.id,
+                platform,
+                "published",
+                post_id=outcome.post_id,
+                permalink=outcome.permalink,
+                raw=outcome.raw,
+            )
+            results[platform] = result
+            repo.add_event(
+                job.id,
+                "info",
+                "published",
+                f"{platform} published",
+                {"post_id": outcome.post_id, "permalink": outcome.permalink},
+            )
+        except (PublishError, PermanentPublishError) as exc:
+            error = _redact(str(exc), settings)
+            result = repo.finish_publication(
+                job.id, platform, "failed", error=error
+            )
+            results[platform] = result
+            repo.add_event(job.id, "error", "publish_failed", error, {"platform": platform})
+            log.error("%s publishing failed for job %s: %s", platform, job.id, error)
+        except Exception as exc:  # noqa: BLE001 - keep the other platform moving
+            error = _redact(f"{type(exc).__name__}: {exc}", settings)
+            result = repo.finish_publication(
+                job.id, platform, "failed", error=error
+            )
+            results[platform] = result
+            repo.add_event(job.id, "error", "publish_failed", error, {"platform": platform})
+            log.exception("%s publishing crashed for job %s", platform, job.id)
+
+    good = [result for result in results.values() if result.status in {"published", "dry_run"}]
+    if settings.dry_run:
+        status = "dry_run"
+    elif good and len(good) == len(results):
+        status = "published"
+    elif good:
+        status = "partial"
+    else:
+        status = "failed"
+
+    return PublishSummary(status=status, results=results)
+
+
+def default_publishers(settings: Settings) -> tuple[YouTubePublisher, InstagramPublisher]:
+    return YouTubePublisher(settings), InstagramPublisher(settings)
+
+
+def collect_metrics(
+    *,
+    settings: Settings,
+    repo: Repository,
+    run_date: date,
+    youtube: YouTubePublisher | None = None,
+    instagram: InstagramPublisher | None = None,
+) -> dict:
+    if settings.dry_run:
+        return {"status": "skipped", "reason": "dry_run"}
+
+    candidates = repo.metrics_candidates(days=7)
+    if not candidates:
+        return {"status": "ok", "collected": 0}
+
+    youtube = youtube or YouTubePublisher(settings)
+    instagram = instagram or InstagramPublisher(settings)
+    errors: list[str] = []
+    collected = 0
+
+    youtube_posts = [
+        row for row in candidates if row.get("platform") == "youtube" and row.get("post_id")
+    ]
+    if youtube_posts:
+        try:
+            stats = youtube.fetch_statistics([row["post_id"] for row in youtube_posts])
+            for row in youtube_posts:
+                raw = stats.get(row["post_id"])
+                if raw is None:
+                    continue
+                repo.save_metrics(
+                    row["id"],
+                    run_date,
+                    {
+                        "views": raw.get("viewCount"),
+                        "likes": raw.get("likeCount"),
+                        "comments": raw.get("commentCount"),
+                        "raw": raw,
+                    },
+                )
+                collected += 1
+        except Exception as exc:  # noqa: BLE001 - metrics must not block the report
+            errors.append(f"YouTube metrics: {_redact(str(exc), settings)}")
+
+    for row in candidates:
+        if row.get("platform") != "instagram" or not row.get("post_id"):
+            continue
+        try:
+            payload = instagram.fetch_insights(row["post_id"])
+            repo.save_metrics(row["id"], run_date, payload)
+            collected += 1
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"Instagram metrics: {_redact(str(exc), settings)}")
+
+    return {
+        "status": "ok" if not errors else "partial",
+        "collected": collected,
+        "errors": errors[:5],
+    }
