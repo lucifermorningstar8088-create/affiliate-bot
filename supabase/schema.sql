@@ -400,7 +400,7 @@ begin
   insert into public.promotions (
     job_id, external_id, run_date, slot, status, score, category
   ) values (
-    p_job_id, p_external_id, p_slot, p_run_date, 'selected', p_score, coalesce(p_category, '')
+    p_job_id, p_external_id, p_run_date, p_slot, 'selected', p_score, coalesce(p_category, '')
   )
   returning * into v_promo;
 
