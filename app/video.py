@@ -170,8 +170,8 @@ def _scene_filter(index: int, duration: float, settings: Settings, motion: str) 
     return (
         f"[{index}:v]scale={zoom_width}:{zoom_height}:flags=lanczos,"
         f"crop={width}:{height}:x='{x_expr}':y='{y_expr}',"
-        f"fps={settings.video_fps},settb=AVTB,format=yuv420p,"
-        f"trim=duration={duration},setpts=PTS-STARTPTS[v{index}]"
+        f"trim=duration={duration},setpts=PTS-STARTPTS,"
+        f"fps={settings.video_fps},settb=AVTB,format=yuv420p[v{index}]"
     )
 
 
@@ -353,7 +353,7 @@ def render_video(
             _scene_filter(0, d1, settings, "left"),
             _scene_filter(1, d2, settings, "right"),
             _scene_filter(2, d3, settings, "down"),
-            f"[v0][v1]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset1}[x1]",
+            f"[v0][v1]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset1},fps={settings.video_fps},settb=AVTB[x1]",
             f"[x1][v2]xfade=transition=fade:duration={TRANSITION_SECONDS}:offset={offset2}[x2]",
         ]
 
