@@ -130,3 +130,16 @@ def test_openai_provider_without_key_fails_fast():
         assert "OPENAI_API_KEY" in str(exc)
     else:
         raise AssertionError("expected RuntimeError")
+
+
+def test_generated_script_includes_devanagari_voiceover():
+    from datetime import date
+    from app.content import generate_script
+
+    product = make_product(price=349, rating=4.3)
+    settings = Settings(content_language="hinglish")
+    plan = generate_script(product, "evening", date(2026, 12, 6), [], settings)
+    assert any("\u0900" <= ch <= "\u097f" for ch in plan.spoken_text)
+    assert "349" in plan.spoken_text
+    assert "Trusted Meesho" in plan.spoken_text
+    assert "Trusted Meesho" in plan.cta

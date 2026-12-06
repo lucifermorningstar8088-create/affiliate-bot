@@ -180,11 +180,16 @@ class ScriptPlan:
     variant: str
     provider: str
     language: str
+    voice_text: str = ""
 
     @property
     def text(self) -> str:
         parts = [self.hook.strip(), self.body.strip(), self.cta.strip()]
         return " ".join(part for part in parts if part)
+
+    @property
+    def spoken_text(self) -> str:
+        return self.voice_text.strip() or self.text
 
     @property
     def word_count(self) -> int:

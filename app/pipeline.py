@@ -192,7 +192,7 @@ def _produce_voiceover(
 
     try:
         return synthesize_voiceover(
-            plan.text,
+            plan.spoken_text,
             str(work_dir / "voiceover.mp3"),
             settings,
             job_id=job_id,

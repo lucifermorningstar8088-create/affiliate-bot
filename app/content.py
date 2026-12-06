@@ -408,7 +408,33 @@ def _template_script(
     best.body = humanize(best.body, language)
     best.cta = humanize(best.cta, language)
     best.benefit = benefit
+    best.voice_text = build_hindi_voiceover(product, slot, best)
     return best
+
+
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+
+_HINDI_HOOKS = {
+    "morning": "सुबह के रूटीन के लिए एक काम का बजट प्रोडक्ट।",
+    "afternoon": "दोपहर की सबसे शानदार बजट डील यहाँ है।",
+    "evening": "शाम की ट्रेंडिंग बजट डील देख लीजिए।",
+}
+
+
+def build_hindi_voiceover(product: Product, slot: str, plan: ScriptPlan) -> str:
+    """Build fluent Devanagari Hindi text for ElevenLabs multilingual TTS."""
+    title = clean_product_title(product.title, limit=65)
+    price = str(int(round(product.price)))
+    hook = _HINDI_HOOKS.get(slot, _HINDI_HOOKS["evening"])
+    rating_part = (
+        f" इसकी {product.rating:.1f} स्टार रेटिंग है।"
+        if product.rating is not None
+        else ""
+    )
+    return (
+        f"{hook} {title} सिर्फ {price} रुपये में मिल रहा है।{rating_part} "
+        "Trusted Meesho का लिंक नीचे कैप्शन में दिया है।"
+    )
 
 
 def _llm_prompt(product: Product, slot: str, settings: Settings) -> str:
@@ -436,11 +462,12 @@ def _llm_prompt(product: Product, slot: str, settings: Settings) -> str:
         "- Mention the exact product title once, the real price, and a neutral benefit.\n"
         "- End by telling the viewer the link is in the caption.\n"
         "- Mention 'Trusted Meesho' naturally in the cta.\n"
+        "- Also provide voice_hindi: a fluent 25 to 38 word spoken Hindi script in Devanagari (देवनागरी) script mentioning the product, real price in रुपये, and Trusted Meesho.\n"
         "- Do not invent discounts, stock levels, test results, health claims or personal use.\n"
         "- No hashtags, emojis, URLs, exclamation marks, or urgency phrases.\n"
         "- Use only numbers present in the facts.\n"
-        f"- Write in {'Hinglish (Roman script)' if _language(settings) == 'hinglish' else 'English'}.\n"
-        'Return strict JSON: {"hook": "...", "body": "...", "cta": "..."}'
+        f"- Write hook, body, cta in {'Hinglish (Roman script)' if _language(settings) == 'hinglish' else 'English'}.\n"
+        'Return strict JSON: {"hook": "...", "body": "...", "cta": "...", "voice_hindi": "..."}'
     )
 
 
@@ -524,6 +551,11 @@ def _llm_script(
         errors.append("too similar to a recent script")
     if errors:
         raise ValueError("; ".join(errors))
+    voice_hindi = str(parsed.get("voice_hindi", "")).strip()
+    if voice_hindi and _DEVANAGARI_RE.search(voice_hindi) and 15 <= len(voice_hindi.split()) <= 50:
+        plan.voice_text = voice_hindi
+    else:
+        plan.voice_text = build_hindi_voiceover(product, slot, plan)
     return plan
 
 
