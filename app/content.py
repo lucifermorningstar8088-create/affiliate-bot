@@ -435,6 +435,7 @@ def _llm_prompt(product: Product, slot: str, settings: Settings) -> str:
         "- Start with a hook that is not a question.\n"
         "- Mention the exact product title once, the real price, and a neutral benefit.\n"
         "- End by telling the viewer the link is in the caption.\n"
+        "- Mention 'Trusted Meesho' naturally in the cta.\n"
         "- Do not invent discounts, stock levels, test results, health claims or personal use.\n"
         "- No hashtags, emojis, URLs, exclamation marks, or urgency phrases.\n"
         "- Use only numbers present in the facts.\n"
@@ -452,7 +453,7 @@ def _llm_script(
     payload = {
         "model": settings.openai_model,
         "temperature": 0.85,
-        "max_tokens": 220,
+        "max_tokens": 600,
         "messages": [
             {
                 "role": "system",
@@ -464,29 +465,42 @@ def _llm_script(
             {"role": "user", "content": _llm_prompt(product, slot, settings)},
         ],
     }
-    headers = {
-        "Authorization": f"Bearer {settings.openai_api_key}",
-        "Content-Type": "application/json",
-        "User-Agent": settings.http_user_agent,
-    }
 
-    def _call() -> dict:
-        with httpx.Client(timeout=settings.openai_timeout_seconds) as client:
-            response = client.post(
-                f"{settings.openai_base_url.rstrip('/')}/chat/completions",
-                headers=headers,
-                json=payload,
+    api_keys = settings.openai_api_keys
+    data: dict | None = None
+    last_error: Exception | None = None
+    for key_index, api_key in enumerate(api_keys, start=1):
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": settings.http_user_agent,
+        }
+
+        def _call(req_headers: dict[str, str] = headers) -> dict:
+            with httpx.Client(timeout=settings.openai_timeout_seconds) as client:
+                response = client.post(
+                    f"{settings.openai_base_url.rstrip('/')}/chat/completions",
+                    headers=req_headers,
+                    json=payload,
+                )
+                response.raise_for_status()
+                return response.json()
+
+        try:
+            data = retry_call(
+                _call,
+                attempts=settings.max_retries,
+                base_seconds=settings.retry_base_seconds,
+                retry_on=is_retryable_http,
+                description=f"Script model request (key #{key_index})",
             )
-            response.raise_for_status()
-            return response.json()
+            break
+        except Exception as exc:  # noqa: BLE001 - try next configured LLM key
+            last_error = exc
+            log.warning("Script model key #%s failed: %s", key_index, exc)
 
-    data = retry_call(
-        _call,
-        attempts=settings.max_retries,
-        base_seconds=settings.retry_base_seconds,
-        retry_on=is_retryable_http,
-        description="Script model request",
-    )
+    if data is None:
+        raise RuntimeError(f"All LLM keys failed: {last_error}")
     content = data["choices"][0]["message"]["content"].strip()
     content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.M).strip()
     match = re.search(r"\{.*\}", content, re.S)
@@ -523,7 +537,7 @@ def generate_script(
     nonce: str = "",
 ) -> ScriptPlan:
     if settings.script_provider == "openai":
-        if not settings.openai_api_key:
+        if not settings.openai_api_keys:
             raise RuntimeError("SCRIPT_PROVIDER=openai but OPENAI_API_KEY is empty")
         try:
             return _llm_script(product, slot, settings, recent_scripts)

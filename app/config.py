@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     script_max_words: int = Field(default=38, ge=24, le=55)
     script_min_words: int = Field(default=24, ge=15, le=40)
     openai_api_key: str = ""
+    openai_fallback_api_keys: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
     openai_timeout_seconds: float = Field(default=45, ge=5, le=120)
@@ -278,13 +279,27 @@ class Settings(BaseSettings):
                 ordered.append(key)
         return tuple(ordered)
 
+    @property
+    def openai_api_keys(self) -> tuple[str, ...]:
+        candidates: list[str] = [self.openai_api_key]
+        if self.openai_fallback_api_keys.strip():
+            candidates.extend(self.openai_fallback_api_keys.split(","))
+        seen: set[str] = set()
+        ordered: list[str] = []
+        for raw in candidates:
+            key = raw.strip()
+            if key and key not in seen:
+                seen.add(key)
+                ordered.append(key)
+        return tuple(ordered)
+
     def secret_values(self) -> list[str]:
         """Values that must never appear in logs."""
         candidates = [
             self.supabase_service_role_key,
             self.product_feed_bearer_token,
             *self.elevenlabs_api_keys,
-            self.openai_api_key,
+            *self.openai_api_keys,
             self.youtube_client_secret,
             self.youtube_refresh_token,
             self.meta_access_token,
